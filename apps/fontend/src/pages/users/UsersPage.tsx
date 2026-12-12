@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { usersApi } from '../../features/users/users.api';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useI18n } from '../../features/i18n/I18nContext';
+import { useNotifications } from '../../features/notifications/NotificationContext';
 import { UserProfile, Role } from '@cloud-stock/shared';
 import { formatDate } from '../../lib/utils';
 import { PasswordInput } from '../../components/common/PasswordInput/PasswordInput';
@@ -20,7 +21,8 @@ import './UsersPage.scss';
 
 export const UsersPage: React.FC = () => {
   const { role: currentUserRole } = useAuth();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { showToast } = useNotifications();
   const isAdmin = currentUserRole === 'ADMIN';
 
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -46,6 +48,12 @@ export const UsersPage: React.FC = () => {
     password: '',
     role: Role.STAFF,
   });
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+  }>({});
   const [newRole, setNewRole] = useState<Role>(Role.STAFF);
   const [newPassword, setNewPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -80,29 +88,74 @@ export const UsersPage: React.FC = () => {
     fetchUsers();
   }, [fetchUsers]);
 
+  const validateCreateForm = () => {
+    const errs: { name?: string; email?: string; password?: string } = {};
+    const trimmedName = createForm.name.trim();
+    const trimmedEmail = createForm.email.trim();
+
+    if (trimmedName.length < 2) {
+      errs.name =
+        lang === 'vi'
+          ? 'Họ và tên phải có tối thiểu 2 ký tự.'
+          : 'Full name must have at least 2 characters.';
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      errs.email =
+        lang === 'vi'
+          ? 'Vui lòng nhập địa chỉ email hợp lệ (VD: staff@gmail.com).'
+          : 'Please enter a valid email address.';
+    }
+
+    if (!/^(?=.*[A-Za-z])(?=.*\d)\S{8,}$/.test(createForm.password)) {
+      errs.password =
+        lang === 'vi'
+          ? 'Mật khẩu phải từ 8 ký tự trở lên, gồm cả chữ và số, không có khoảng trắng (VD: staff1234@).'
+          : 'Password must be at least 8 characters with letters and numbers (no spaces).';
+    }
+
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
+    setModalError(null);
     setNotification(null);
 
+    if (!validateCreateForm()) {
+      return;
+    }
+
+    setIsSubmitting(true);
+
     try {
-      const res = await usersApi.createUser(createForm);
+      const res = await usersApi.createUser({
+        name: createForm.name.trim(),
+        email: createForm.email.trim().toLowerCase(),
+        password: createForm.password,
+        role: createForm.role,
+      });
       if (res.success) {
         setShowCreateModal(false);
         setCreateForm({ name: '', email: '', password: '', role: Role.STAFF });
+        setFieldErrors({});
+        setModalError(null);
+        setSelectedRole('ALL');
+        setSelectedStatus('ALL');
+        setPage(1);
         setNotification({ type: 'success', message: t('users.createdSuccess') });
+        showToast({
+          type: 'success',
+          title: lang === 'vi' ? 'Tạo tài khoản thành công' : 'User Created',
+          message: t('users.createdSuccess'),
+        });
         fetchUsers();
       } else {
-        setNotification({
-          type: 'error',
-          message: res.error?.message || t('users.emptyDesc'),
-        });
+        setModalError(res.error?.message || t('users.emptyDesc'));
       }
     } catch (err) {
-      setNotification({
-        type: 'error',
-        message: err instanceof Error ? err.message : t('users.emptyDesc'),
-      });
+      setModalError(err instanceof Error ? err.message : t('users.emptyDesc'));
     } finally {
       setIsSubmitting(false);
     }
@@ -209,7 +262,14 @@ export const UsersPage: React.FC = () => {
         </div>
 
         {isAdmin && (
-          <button className="primary-btn" onClick={() => setShowCreateModal(true)}>
+          <button
+            className="primary-btn"
+            onClick={() => {
+              setModalError(null);
+              setFieldErrors({});
+              setShowCreateModal(true);
+            }}
+          >
             <UserPlus size={18} />
             <span>{t('users.createUserBtn')}</span>
           </button>
@@ -402,38 +462,60 @@ export const UsersPage: React.FC = () => {
                 <X size={20} />
               </button>
             </div>
-            <form onSubmit={handleCreateUser} className="modal-form">
-              <div className="form-group">
+            <form onSubmit={handleCreateUser} className="modal-form" noValidate>
+              {modalError && (
+                <div className="modal-error-banner" role="alert">
+                  <AlertCircle size={15} />
+                  <span>{modalError}</span>
+                </div>
+              )}
+
+              <div className={`form-group ${fieldErrors.name ? 'has-error' : ''}`}>
                 <label>{t('users.fullNameLabel')}</label>
                 <input
                   type="text"
-                  required
                   placeholder="Nguyen Van A"
                   value={createForm.name}
-                  onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                  onChange={(e) => {
+                    setCreateForm({ ...createForm, name: e.target.value });
+                    if (fieldErrors.name) setFieldErrors({ ...fieldErrors, name: undefined });
+                    if (modalError) setModalError(null);
+                  }}
                 />
+                {fieldErrors.name && <span className="field-error-text">{fieldErrors.name}</span>}
               </div>
 
-              <div className="form-group">
+              <div className={`form-group ${fieldErrors.email ? 'has-error' : ''}`}>
                 <label>{t('users.emailLabel')}</label>
                 <input
                   type="email"
-                  required
-                  placeholder="user@cloudstock.dev"
+                  placeholder="staff@gmail.com"
                   value={createForm.email}
-                  onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                  onChange={(e) => {
+                    setCreateForm({ ...createForm, email: e.target.value });
+                    if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: undefined });
+                    if (modalError) setModalError(null);
+                  }}
                 />
+                {fieldErrors.email && <span className="field-error-text">{fieldErrors.email}</span>}
               </div>
 
-              <div className="form-group">
+              <div className={`form-group ${fieldErrors.password ? 'has-error' : ''}`}>
                 <label>{t('users.passwordLabel')}</label>
                 <PasswordInput
-                  required
                   placeholder={t('users.passwordPlaceholder')}
                   value={createForm.password}
-                  onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                  wrapperClassName={fieldErrors.password ? 'has-error' : ''}
+                  onChange={(e) => {
+                    setCreateForm({ ...createForm, password: e.target.value });
+                    if (fieldErrors.password) setFieldErrors({ ...fieldErrors, password: undefined });
+                    if (modalError) setModalError(null);
+                  }}
                   autoComplete="new-password"
                 />
+                {fieldErrors.password && (
+                  <span className="field-error-text">{fieldErrors.password}</span>
+                )}
               </div>
 
               <div className="form-group">

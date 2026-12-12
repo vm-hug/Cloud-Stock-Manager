@@ -66,6 +66,22 @@ export function localizeBackendErrorMessage(rawMessage: string): string {
     return 'Không được phép chọn trùng mã SKU trên nhiều dòng trong cùng một phiếu kho.';
   }
 
+  if (/A user with this email address already exists/i.test(rawMessage)) {
+    return 'Địa chỉ email này đã tồn tại trên hệ thống. Vui lòng dùng email khác.';
+  }
+
+  if (/Password must be at least 8 characters/i.test(rawMessage) || /Password must contain/i.test(rawMessage)) {
+    return 'Mật khẩu phải từ 8 ký tự trở lên và bao gồm cả chữ cái lẫn chữ số (VD: staff1234@).';
+  }
+
+  if (/Full name must have at least 2 characters/i.test(rawMessage)) {
+    return 'Họ và tên phải có ít nhất 2 ký tự.';
+  }
+
+  if (/Please provide a valid email address/i.test(rawMessage)) {
+    return 'Địa chỉ email không đúng định dạng.';
+  }
+
   return rawMessage;
 }
 
@@ -224,8 +240,14 @@ class ApiClient {
       const data = await response.json().catch(() => null);
 
       if (!response.ok) {
+        const detailMessages = Array.isArray(data?.error?.details)
+          ? data.error.details
+              .map((d: { message?: string }) => d?.message)
+              .filter(Boolean)
+              .join(' ')
+          : '';
         const rawErrMsg =
-          data?.error?.message ||
+          (detailMessages || data?.error?.message) ||
           (typeof data?.message === 'string' ? data.message : '') ||
           response.statusText ||
           'Request failed';

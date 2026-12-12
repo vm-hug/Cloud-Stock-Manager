@@ -567,7 +567,7 @@ export const vi = {
     fullNameLabel: 'Họ và tên *',
     emailLabel: 'Địa chỉ Email *',
     passwordLabel: 'Mật khẩu khởi tạo *',
-    passwordPlaceholder: 'Tối thiểu 8 ký tự (chữ hoa, thường, số, ký tự đặc biệt)',
+    passwordPlaceholder: 'Tối thiểu 8 ký tự, gồm chữ và số (VD: staff1234@)',
     roleLabel: 'Vai trò hệ thống',
     createAccountSubmit: 'Tạo tài khoản',
     creatingSubmit: 'Đang tạo...',

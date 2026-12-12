@@ -570,7 +570,7 @@ export const en = {
     fullNameLabel: 'Full Name *',
     emailLabel: 'Email Address *',
     passwordLabel: 'Initial Password *',
-    passwordPlaceholder: 'Minimum 8 chars (A-z, 0-9, symbol)',
+    passwordPlaceholder: 'Minimum 8 chars with letters & numbers (e.g. staff1234@)',
     roleLabel: 'Assigned Role',
     createAccountSubmit: 'Create Account',
     creatingSubmit: 'Creating...',

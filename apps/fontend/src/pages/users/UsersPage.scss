@@ -273,6 +273,20 @@
     flex-direction: column;
     gap: v.$space-4;
 
+    .modal-error-banner {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.65rem 0.85rem;
+      border-radius: 10px;
+      background: var(--color-danger-bg);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: var(--color-danger-text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
     .form-group {
       display: flex;
       flex-direction: column;
@@ -282,6 +296,25 @@
         font-size: v.$font-size-xs;
         font-weight: v.$font-weight-semibold;
         color: v.$text-secondary;
+      }
+
+      input,
+      select {
+        @include m.form-input;
+        width: 100%;
+        box-sizing: border-box;
+      }
+
+      &.has-error input,
+      .password-input-wrapper.has-error .password-input-field {
+        border-color: #ef4444 !important;
+      }
+
+      .field-error-text {
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: #ef4444;
+        line-height: 1.35;
       }
     }
 

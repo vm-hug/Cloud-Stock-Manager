@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { Role } from '@cloud-stock/shared';
 
-const passwordComplexityRegex =
-  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&_\-#])[A-Za-z\d@$!%*?&_\-#]{8,}$/;
+const passwordComplexityRegex = /^(?=.*[A-Za-z])(?=.*\d)\S{8,}$/;
 
 export const createUserSchema = z.object({
   name: z
@@ -20,7 +19,7 @@ export const createUserSchema = z.object({
     .min(8, 'Password must be at least 8 characters long')
     .regex(
       passwordComplexityRegex,
-      'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character'
+      'Password must be at least 8 characters with letters and numbers (no spaces)'
     ),
   role: z.nativeEnum(Role, {
     errorMap: () => ({ message: 'Role must be ADMIN, MANAGER, or STAFF' }),
@@ -53,7 +52,7 @@ export const resetUserPasswordSchema = z.object({
     .min(8, 'Password must be at least 8 characters long')
     .regex(
       passwordComplexityRegex,
-      'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character'
+      'Password must be at least 8 characters with letters and numbers (no spaces)'
     ),
 });
 
