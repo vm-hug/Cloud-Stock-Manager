@@ -210,11 +210,13 @@ export class InventoryRepository {
       where.quantity = 0;
     }
 
+    const needsInMemoryStatusFilter =
+      stockStatus === 'LOW_STOCK' || stockStatus === 'IN_STOCK';
+
     const [items, total] = await Promise.all([
       prisma.inventoryBalance.findMany({
         where,
-        skip,
-        take: limit,
+        ...(needsInMemoryStatusFilter ? {} : { skip, take: limit }),
         orderBy: [{ warehouse: { code: 'asc' } }, { variant: { sku: 'asc' } }],
         include: {
           warehouse: true,
@@ -233,7 +235,7 @@ export class InventoryRepository {
           },
         },
       }),
-      prisma.inventoryBalance.count({ where }),
+      needsInMemoryStatusFilter ? Promise.resolve(0) : prisma.inventoryBalance.count({ where }),
     ]);
 
     // Client-side mapping for stockStatus calculation if not already filtered
@@ -252,14 +254,14 @@ export class InventoryRepository {
       };
     });
 
-    // If stockStatus filter was 'LOW_STOCK' or 'IN_STOCK', apply filter
+    // If stockStatus filter was 'LOW_STOCK' or 'IN_STOCK', filter BEFORE paginating
     if (stockStatus === 'LOW_STOCK') {
       const filtered = mappedItems.filter((i) => i.stockStatus === 'LOW_STOCK');
-      return { items: filtered, total: filtered.length };
+      return { items: filtered.slice(skip, skip + limit), total: filtered.length };
     }
     if (stockStatus === 'IN_STOCK') {
       const filtered = mappedItems.filter((i) => i.stockStatus === 'IN_STOCK');
-      return { items: filtered, total: filtered.length };
+      return { items: filtered.slice(skip, skip + limit), total: filtered.length };
     }
 
     return { items: mappedItems, total };
@@ -268,27 +270,6 @@ export class InventoryRepository {
   async findLowStock(query: LowStockQueryInput) {
     const { warehouseId, search, page, limit } = query;
     const offset = (page - 1) * limit;
-
-    // Direct SQL query enforcing PostgreSQL invariant chk_inventory_balances_quantity_non_negative
-    // and quantity <= min_threshold
-    const searchFilter = search ? `%${search}%` : null;
-
-    const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
-      SELECT COUNT(*) as count
-      FROM inventory_balances ib
-      JOIN warehouses w ON ib.warehouse_id = w.id
-      JOIN product_variants pv ON ib.variant_id = pv.id
-      JOIN products p ON pv.product_id = p.id
-      WHERE ib.quantity <= ib.min_threshold
-        AND pv.deleted_at IS NULL
-        AND (${warehouseId}::uuid IS NULL OR ib.warehouse_id = ${warehouseId}::uuid)
-        AND (${searchFilter}::text IS NULL OR (
-          pv.sku ILIKE ${searchFilter} OR
-          pv.name ILIKE ${searchFilter} OR
-          p.name ILIKE ${searchFilter}
-        ))
-    `;
-    const total = Number(countResult[0]?.count || 0);
 
     const rows = await prisma.inventoryBalance.findMany({
       where: {
@@ -317,17 +298,25 @@ export class InventoryRepository {
           },
         },
       },
-      orderBy: [{ quantity: 'asc' }, { updatedAt: 'desc' }],
+      orderBy: [{ updatedAt: 'desc' }],
     });
 
-    // Filter strictly quantity <= minThreshold
-    const lowStockItems = rows
+    // Filter strictly quantity <= minThreshold, prioritizing active LOW_STOCK (> 0) above OUT_OF_STOCK (= 0)
+    const allLowStock = rows
       .filter((r) => r.quantity <= r.minThreshold)
-      .slice(offset, offset + limit)
-      .map((item) => ({
-        ...item,
-        stockStatus: item.quantity === 0 ? ('OUT_OF_STOCK' as const) : ('LOW_STOCK' as const),
-      }));
+      .sort((a, b) => {
+        const aIsLow = a.quantity > 0 ? 0 : 1;
+        const bIsLow = b.quantity > 0 ? 0 : 1;
+        if (aIsLow !== bIsLow) return aIsLow - bIsLow;
+        if (a.quantity !== b.quantity) return a.quantity - b.quantity;
+        return b.updatedAt.getTime() - a.updatedAt.getTime();
+      });
+
+    const total = allLowStock.length;
+    const lowStockItems = allLowStock.slice(offset, offset + limit).map((item) => ({
+      ...item,
+      stockStatus: item.quantity === 0 ? ('OUT_OF_STOCK' as const) : ('LOW_STOCK' as const),
+    }));
 
     return { items: lowStockItems, total };
   }

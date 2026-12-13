@@ -17,7 +17,10 @@ export const LowStockPage: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await inventoryApi.getLowStock({ search: search || undefined });
+      const res = await inventoryApi.getLowStock({
+        limit: 100,
+        search: search || undefined,
+      });
       if (res.success && res.data) {
         setItems(res.data);
       }
@@ -33,6 +36,16 @@ export const LowStockPage: React.FC = () => {
       loadLowStock();
     }, 250);
     return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    const onInventoryChanged = () => {
+      loadLowStock();
+    };
+    window.addEventListener('cloudstock:inventory-changed', onInventoryChanged);
+    return () => {
+      window.removeEventListener('cloudstock:inventory-changed', onInventoryChanged);
+    };
   }, [search]);
 
   const outOfStockCount = items.filter((i) => i.quantity === 0).length;
