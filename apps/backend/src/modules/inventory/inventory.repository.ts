@@ -217,7 +217,11 @@ export class InventoryRepository {
       prisma.inventoryBalance.findMany({
         where,
         ...(needsInMemoryStatusFilter ? {} : { skip, take: limit }),
-        orderBy: [{ warehouse: { code: 'asc' } }, { variant: { sku: 'asc' } }],
+        orderBy: [
+          { updatedAt: 'desc' },
+          { variant: { createdAt: 'desc' } },
+          { warehouse: { code: 'asc' } },
+        ],
         include: {
           warehouse: true,
           variant: {
@@ -301,14 +305,13 @@ export class InventoryRepository {
       orderBy: [{ updatedAt: 'desc' }],
     });
 
-    // Filter strictly quantity <= minThreshold, prioritizing active LOW_STOCK (> 0) above OUT_OF_STOCK (= 0)
+    // Filter strictly quantity <= minThreshold, prioritizing active LOW_STOCK (> 0) and most recently updated first
     const allLowStock = rows
       .filter((r) => r.quantity <= r.minThreshold)
       .sort((a, b) => {
         const aIsLow = a.quantity > 0 ? 0 : 1;
         const bIsLow = b.quantity > 0 ? 0 : 1;
         if (aIsLow !== bIsLow) return aIsLow - bIsLow;
-        if (a.quantity !== b.quantity) return a.quantity - b.quantity;
         return b.updatedAt.getTime() - a.updatedAt.getTime();
       });
 
